@@ -1,7 +1,9 @@
-# PAIRS: code for the All of Us analyses and the simulation study
+# PAIRS
 
-Code for the article "Imperfect AI predictions across data sources reduce uncertainty in individualized treatment
-decisions". PAIRS (prediction-powered treatment-effect inference with reweighted data sources) narrows the confidence
+**Imperfect AI predictions across data sources reduce uncertainty in individualized treatment decisions**
+
+Code for the All of Us analyses and the simulation study of this article. PAIRS (prediction-powered treatment-effect
+inference with reweighted data sources) narrows the confidence
 intervals of population, subgroup and individualized treatment effects estimated in a study cohort. It uses
 predictions on external health records that have the same covariates but no outcomes, reweighted to the study cohort.
 
