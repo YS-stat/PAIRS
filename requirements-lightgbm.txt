@@ -1,0 +1,8 @@
+# ~/eval_env (Python 3.12): LightGBM predictor
+numpy==2.4.3
+pandas==2.3.3
+scipy==1.17.1
+scikit-learn==1.8.0
+db-dtypes==1.4.3
+pyarrow==23.0.1
+lightgbm==4.6.0

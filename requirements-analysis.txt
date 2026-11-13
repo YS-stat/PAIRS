@@ -1,0 +1,8 @@
+# Default python3 of the All of Us Workbench (Python 3.12): cohorts, estimators, transport, subgroups, tables
+numpy==2.4.3
+pandas==2.3.3
+scipy==1.17.1
+scikit-learn==1.8.0
+google-cloud-bigquery==3.41.0
+db-dtypes==1.4.3
+pyarrow==23.0.1

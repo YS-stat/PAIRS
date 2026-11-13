@@ -1,0 +1,7 @@
+# Simulation study (Python 3.12); no All of Us access needed
+numpy==2.4.3
+pandas==2.3.3
+scipy==1.17.1
+scikit-learn==1.8.0
+db-dtypes==1.4.3
+google-cloud-bigquery==3.41.0

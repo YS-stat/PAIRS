@@ -1,0 +1,17 @@
+# Code only: no data, results or intermediate files are tracked.
+results/
+*.csv
+*.tsv
+*.parquet
+*.npz
+*.npy
+*.pkl
+*.pickle
+*.json
+*.zip
+*.log
+*.ipynb
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/
