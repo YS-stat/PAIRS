@@ -23,8 +23,8 @@ predictions on external health records that have the same covariates but no outc
 | `kidney/subgroup_and_individual` | prespecified subgroups, individualized estimates along the CKD-PC risk score, decision groups | Fig. 3 |
 | `cvd/population`, `cvd/subgroup_and_individual` | the same for MACE (individualized along the PREVENT risk score) | Figs 2 and 4 |
 | `weight/population`, `weight/subgroup_and_individual` | the same for weight loss (individualized along log baseline BMI) | Figs 2 and 5 |
-| `simulation` | coverage simulations: population effects (six scenarios) and kidney-scale population, subgroup and individualized effects | Fig. 6 |
-| `paper_tables` | supplementary tables computed from the outputs above: baseline characteristics, covariate balance, missing data, Cox comparison, MCID sensitivity, implied coverage, predictor benchmark, TARGET reporting; the summary data (Supplementary Data 1-2, individualized intervals) | Supplementary Information, Extended Data, Supplementary Data |
+| `simulation` | coverage simulations: population effects (six scenarios, and three with censoring before the horizon, one of them MACE-like), kidney-scale population, subgroup and individualized effects, and the standardized change | Fig. 6; Supplementary Note 1 |
+| `paper_tables` | supplementary tables computed from the outputs above: baseline characteristics, covariate balance, missing data, Cox comparison, MCID sensitivity, implied coverage, predictor benchmark, TARGET reporting, calendar-year sensitivity, enrolment timing; the summary data (Supplementary Data 1-2, individualized intervals) | Supplementary Information, Extended Data, Supplementary Data |
 | `prs_sensitivity` | polygenic-score coordinates for the individualized analysis (sensitivity analysis) | Supplementary Information |
 
 Each folder has its own README with the design, the steps and the files it writes.
@@ -37,9 +37,12 @@ Each folder has its own README with the design, the steps and the files it write
 | labelled cohort | study cohort |
 | unlabelled episodes; source 1 (CDR v8), source 2 (CDR v9) | external records from sources 1 and 2 |
 | episode | initiator |
+| controls (`source_controls`) | prediction differences |
+| balance gate | balance criteria |
+| design columns, design matrix | variables in the propensity score model |
 | fixed transport-weight variance (`fixed`) | PP estimate |
 | honest transport-weight variance (`honest`) | residualized PP estimate |
-| G3 transport | transport weights with the guard on post-index value features (Methods) |
+| G3 transport | transport weights with the follow-up guard (Methods) |
 | risk-localized, individual | individualized estimate |
 | tier 1 / tier 2 / tier 3 | conclusive difference / beyond the MCID / no large difference |
 
@@ -70,7 +73,7 @@ estimates, the coverage, bias, SE/SD and narrowing. With 20 replicates the cover
 article uses 1,000 replicates for this scenario and 400 for the others. A rerun skips replicates that are already in
 the results file, so a scenario can be extended.
 
-Full simulation study (Fig. 6), from `simulation/` (16 worker processes):
+Full simulation study (Fig. 6 and Supplementary Note 1), from `simulation/` (16 worker processes):
 
 ```
 python -B run_simulation.py aoulike 1000 16
@@ -80,10 +83,15 @@ python -B run_simulation.py large 400 16
 python -B run_simulation.py outcome_shift 400 16
 python -B run_simulation.py outcome_shift_mild 400 16
 python -B summarize.py
+python -B run_simulation_extensions.py censor_same 400 16
+python -B run_simulation_extensions.py censor_longer 400 16
+python -B run_simulation_extensions.py macelike 400 16
+python -B run_simulation_extensions.py summarize
 python -B run_simulation_individual.py kidney 400 16
 python -B run_simulation_individual.py kidney_strong 400 16
 python -B run_simulation_individual.py kidney_outcome_shift_mild 400 16
 python -B summarize_individual.py
+python -B standardized_change.py
 ```
 
 One replicate of the individualized simulation (14,000 study-cohort initiators) takes about 2 minutes on one
@@ -102,7 +110,7 @@ The estimators are functions on NumPy arrays and do not need All of Us. `simulat
    P value. For a binary outcome without censoring, `one_rep` computes the overlap-weighted difference and its
    contributions directly.
 2. Predictions. Predict the influence contributions from the predictor features `Z` (baseline covariates and summaries
-   of post-treatment measurements) with any models: out of fold for the cohort rows (matrix `F`, one column per model)
+   of follow-up measurements) with any models: out of fold for the cohort rows (matrix `F`, one column per model)
    and for the external rows (matrix `G`). `kidney/population/predict.py` shows the cross-fitting of the article (five
    person folds per arm; LightGBM and TabICL).
 3. Transport weights and controls. Put the arrays in a dict `d` with the keys `A`, `Z`, `person_id` and `ow_feature`
@@ -110,8 +118,9 @@ The estimators are functions on NumPy arrays and do not need All of Us. `simulat
    `source_pool` (external rows; `source_pool` codes the source), and call
    `prediction_powered.source_controls(d, F, G, source, names, honest=False)` for each source, with `names` the
    column names of `Z`. It fits the transport weights of each arm (`transport.guarded_transport`) and returns the
-   controls, the transport diagnostics (the column `valid` is the validity check) and the transports. Features named
-   in `EGFR_VALUE_FEATURES` of `config.py` are the value summaries that enter the transport only through the guard;
+   controls (the prediction differences of the article), the transport diagnostics (the column `valid` is the
+   validity check) and the transports. Features named in `EGFR_VALUE_FEATURES` of `config.py` are the value summaries
+   that enter the transport only through the follow-up guard;
    set this list, `BIN_FEATURES` and the gates (`SMD_GATE`, `SMD_TOLERANCE`, `TRANSPORT_AUC_GATE`, `VALID_AUC`,
    `VALID_SMD`, `GUARD_Z`, `GUARD_MAX`) for your features.
 4. PP estimate. `prediction_powered.pp_estimate(d, components, y, theta)`, with the controls of the valid sources,

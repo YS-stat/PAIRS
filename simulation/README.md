@@ -191,3 +191,93 @@ passed the validity check.
   at the population level, and the real gain shrinks (7.7% at the anchors, none at the population level); the honest
   variance does not repair it. The median SE ratio fixed / honest falls to 0.89 at the population level (0.97-0.98
   when the assumption holds) and 0.96 at the anchors (1.00).
+
+## Extension scenarios: censoring and a MACE-like outcome (run_simulation_extensions.py)
+
+Purpose: the coverage of the population PP estimate when follow-up is censored before the 3-year horizon and the
+follow-up measurements depend on the length of follow-up, and in a scenario modelled on the MACE analysis, in which
+the follow-up guard was triggered in most transports.
+
+What runs: the data-generating process and the two predictors of run_simulation.py (draw, ps_true, risk, predictors),
+with event and censoring times added; the production estimation_core.km (weighted Kaplan-Meier risk difference and
+its influence contributions) and cluster_se; prediction_powered.source_controls and pp_estimate as in
+run_simulation.py, both sources borrowed in every replicate (no validity check). estimation_core is the production
+module (imported before run_simulation.py installs its stub).
+
+Design per replicate (sizes and covariate shift of aoulike: cohort 4,000; sources of 1,000 and 2,000 rows, shift 0.25
+and 0.6):
+- event time uniform on 1 to 1,095 days for the initiators with the outcome; censoring at the end of observation
+  (uniform on 200 to 2,000 days) or, in the comparator arm, at switching (exponential, mean 10,950 days), whichever
+  comes first; about half of the cohort is censored before 1,095 days;
+- follow-up measurements up to the end of follow-up: the number of eGFR measurements grows with the follow-up time,
+  the last measurement day lies near its end, the eGFR ratio of initiators without an event declines with time, and
+  the observed event replaces the outcome;
+- truth: the overlap-weighted 3-year risk difference without censoring (Monte Carlo, 2,000,000 draws).
+
+Scenarios (400 replicates each; replicate r of the k-th scenario uses default_rng(2000003 * (k + 1) + r)):
+
+| Scenario | External sources | Outcome |
+|---|---|---|
+| censor_same | censored as the cohort | as run_simulation.py (truth 3.07 pp) |
+| censor_longer | followed longer (end of observation uniform on 200 to 3,500 days, as a later data release) | as run_simulation.py |
+| macelike | followed longer, as censor_longer | risk lowered by 0.6 on the logit scale (truth 1.97 pp); any_low equals the observed event with probability 0.9 (0.5% false positives), like outcome-component codes recorded on the day of an acute visit |
+
+```
+cd simulation
+PYTHONDONTWRITEBYTECODE=1 python3 -B -W ignore run_simulation_extensions.py censor_same 400 16
+PYTHONDONTWRITEBYTECODE=1 python3 -B -W ignore run_simulation_extensions.py censor_longer 400 16
+PYTHONDONTWRITEBYTECODE=1 python3 -B -W ignore run_simulation_extensions.py macelike 400 16
+PYTHONDONTWRITEBYTECODE=1 python3 -B -W ignore run_simulation_extensions.py summarize
+```
+
+About 30 to 45 s per replicate in each worker; the three scenarios took under 2 hours with 16 workers.
+
+Outputs: results/replicates_ext_<scenario>.csv (the columns of replicates_<scenario>.csv without the ESS columns,
+plus censored_pct) and results/summary_extensions.csv (per scenario: truth, share censored before 1,095 days, share of
+replicates with a guarded feature, coverage, bias and mean SE / SD of noPP, PP fixed and PP honest, claimed and real
+narrowing, and the share of replicates whose standardized change (theta_fixed - theta) / sqrt(se0^2 - se_fixed^2)
+exceeds 1.96 in absolute value). Hash: run_simulation_extensions.py 8ef58f26b5c1.
+
+Results (results/summary_extensions.csv; Monte Carlo SE of a coverage about 1.1 to 1.7 points):
+
+| Scenario | Censored | Guard | Coverage noPP / PP fixed / PP honest | SE / SD, PP fixed | Fixed: claimed / real narrowing | Honest: claimed / real narrowing | Standardized change beyond 1.96 |
+|---|---|---|---|---|---|---|---|
+| censor_same | 49.1% | 10.5% | 95.3% / 93.5% / 94.5% | 0.95 | 16.3% / 17.9% | 12.4% / 15.3% | 2.3% |
+| censor_longer | 49.0% | 98.0% | 93.8% / 89.0% / 89.3% | 0.81 | 13.4% / -2.1% | 5.1% / -8.3% | 0.0% |
+| macelike | 50.3% | 97.5% | 94.5% / 86.0% / 87.0% | 0.78 | 15.1% / -6.1% | 5.9% / -12.9% | 0.0% |
+
+Guard is the share of replicates in which the follow-up guard was triggered in at least one transport; counted per
+transport (two arms, two sources), the shares are 2.7%, 65.6% and 61.3%, as reported in the article.
+
+Bias is below 0.05 pp in every scenario.
+
+- Censoring alone (censor_same): the PP intervals keep near-nominal coverage and the real gain equals the claimed one,
+  as without censoring (aoulike).
+- External sources followed longer (censor_longer, macelike): more of their outcomes fall inside the window, so their
+  follow-up measurements differ from the cohort's after reweighting, a follow-up shift. The guard fires in almost every
+  replicate and keeps the estimate unbiased, but the PP SE is too small: coverage falls to 86-89% and the real gain
+  disappears, as under the external outcome shift (outcome_shift). The standardized change never exceeds 1.96, so it
+  does not detect this shift.
+
+
+## Standardized change (standardized_change.py)
+
+Share of replicates whose standardized change of the PP estimate, (theta_fixed - theta) / sqrt(se0^2 - se_fixed^2),
+exceeds 1.96 in absolute value (Proposition 1(iv) of the article; about 5% expected under the transport condition), for
+every scenario of run_simulation.py and run_simulation_extensions.py (population effects) and of
+run_simulation_individual.py (population, subgroups, their difference and the anchors). It reads the replicate files
+and writes results/standardized_change.csv.
+
+```
+cd simulation
+PYTHONDONTWRITEBYTECODE=1 python3 -B standardized_change.py
+```
+
+| Simulation | Without a follow-up shift | With a follow-up shift |
+|---|---|---|
+| Population effects, study cohort 4,000 | no shift 3.00%, mild covariate shift 1.80%, strong 2.25%, external x3 1.50%; censoring alike 2.25% | small 0.75%, large 0.00%; longer external follow-up 0.00%, MACE-like 0.00% |
+| Kidney scale (population / subgroups / difference / anchors) | mild covariate shift 2.75 / 3.12 / 4.00 / 4.08%; strong 3.25 / 3.25 / 3.50 / 4.72% | small 0.25 / 2.00 / 4.00 / 2.03% |
+
+The check is conservative and does not detect a follow-up shift: under a follow-up shift the PP estimate changed little
+from the cohort-only estimate while its standard error still claimed a narrowing. Hash: standardized_change.py
+48f0ac7f8013.

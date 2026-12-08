@@ -16,6 +16,10 @@ aggregate tables only, and change nothing in the analysis folders.
   predictions of the PP estimator, alone and combined with the two predictors of the analysis (LightGBM and TabICL).
 - `target_reporting.py`: TARGET reporting items 10-12: how follow-up ended in each arm, and the share of missing
   baseline values by drug.
+- `calendar_year_sensitivity.py`: the population effects with the overlap weights post-stratified on the calendar year
+  of initiation (cohort-only and PP with fixed transport weights), a sensitivity analysis for calendar time.
+- `enrolment_timing.py`: the share of study-cohort initiators who enrolled in All of Us after their index date and,
+  for the kidney outcome and MACE, the share whose first type 2 diabetes record falls after it (Methods, Study design).
 - `summary_data.py`: the summary data of the article, written to `PAIRS_summary_data/` next to `paper_tables/`:
   Supplementary Data 1 (covariate concepts and the SMD of every design column), Supplementary Data 2 (every
   individualized and subgroup estimate), the 81 anchors of the main coordinate of every comparison with the coordinate
@@ -33,10 +37,17 @@ From `AoU_GLP1_analysis/`:
     python3 -B paper_tables/implied_coverage.py
     ~/tab_env/bin/python -B paper_tables/predictor_benchmark.py
     python3 -B paper_tables/target_reporting.py
+    python3 -B paper_tables/calendar_year_sensitivity.py kidney
+    python3 -B paper_tables/calendar_year_sensitivity.py cvd
+    python3 -B paper_tables/calendar_year_sensitivity.py weight
+    python3 -B paper_tables/enrolment_timing.py
     python3 -B paper_tables/summary_data.py
 
 The first two run in about 10 to 15 seconds each, `benefit_thresholds.py` in about a minute and `implied_coverage.py` in
-a few seconds; `target_reporting.py` and `summary_data.py` take under a minute each. They need pandas, numpy, scipy and pyarrow, plus `db_dtypes` for the date columns of the cohort tables; `benefit_thresholds.py` also imports the analysis
+a few seconds; `target_reporting.py` and `summary_data.py` take under a minute each. `calendar_year_sensitivity.py` refits the
+transports of every comparison and takes a few minutes per comparison; it reads the row-level work directories
+`~/<outcome>_population_work` and imports the analysis code of `<outcome>/population` unchanged. `enrolment_timing.py` takes about a minute (one
+BigQuery query for each of the kidney outcome and MACE). They need pandas, numpy, scipy and pyarrow, plus `db_dtypes` for the date columns of the cohort tables; `benefit_thresholds.py` also imports the analysis
 code of the three subgroup_and_individual folders. The default `python3` of the workbench has all of these.
 
 `predictor_benchmark.py` runs in the GPU environment `~/tab_env` (Python 3.11, scikit-learn 1.9, TabPFN 8.5 with the v2
@@ -62,6 +73,8 @@ level) in `~/predictor_benchmark_work/` and reuses them; with model names as arg
 | `implied_coverage.csv` | every PP interval with fixed transport weights (population effects of every target, subgroup levels, the 81 anchors of the main coordinate): the ratio of the fixed to the honest standard error and the implied coverage | Supplementary Note (sensitivity analyses: honest transport weights) |
 | `predictor_benchmark.csv` | per main analysis (weight loss: the 15% target) and predictor set: out-of-fold R2 of each single model, of the stack of LightGBM and TabICL, of that stack plus each other model, and of all ten; fitting time of the new models | Fig. 2e-g; Supplementary Table (predictor benchmark) |
 | `target_followup_end.csv` | per comparison and arm: initiators, median follow-up and how follow-up ended (outcome, death, switch, end of observation, administrative end, horizon), counts and shares | Supplementary Table (end of follow-up) |
+| `calendar_year_sensitivity_<outcome>.csv` | per main analysis (weight loss: the 15% target): SMD of the index year and effective sample size ratio with the overlap and the year-stratified weights, share of the weight dropped, cohort-only and PP estimates (fixed transport weights) with 95% CIs and narrowing under both weights, sources used, and the check against the published PP estimate | Supplementary Note (sensitivity analyses) |
+| `enrolment_timing.csv` | per main analysis (weight loss: the 15% target) and arm (comparator, target, both): share of initiators with no All of Us survey before the index date; for the kidney outcome and MACE, share whose first type 2 diabetes record is after the index date | Methods (Study design) |
 | `target_missing_by_drug.csv` | share of missing values of the continuous baseline covariates by drug, for every comparison the drug is part of | Supplementary Table (missing values) |
 
 `summary_data.py` writes `PAIRS_summary_data/` (README with the data dictionary, `supplementary_data_1/`,
@@ -110,6 +123,19 @@ level) in `~/predictor_benchmark_work/` and reuses them; with model names as arg
   - combinations: least squares with an intercept on the out-of-fold predictions, fitted per arm on four folds and
     applied to the fifth;
   - rule fixed before the run: a model adds to LightGBM and TabICL if it raises the stacked R2 by 0.01 or more.
+- **Calendar-year sensitivity** (`calendar_year_sensitivity.py`), for the ten main analyses (weight loss: the 15%
+  target): calendar year enters the propensity score but is balanced only through the overlap weights. Within each
+  arm the overlap weights are rescaled so that the weighted distribution of the index year equals the pooled
+  overlap-weighted distribution of both arms; years present in one arm only get weight zero. The cohort-only estimate
+  and its influence contributions are recomputed with `estimation_core.km`. The PP estimate reuses the production
+  predictions and transports (fixed transport weights, the sources that pass the validity check) with the new
+  influence contributions: the prediction differences do not depend on the cohort weights, so no model is refitted.
+  The script first reproduces the published cohort-only and PP estimates.
+- **Enrolment timing** (`enrolment_timing.py`): an initiator enrolled after the index date if the covariate
+  `preindex_survey_rows` (All of Us survey records before the index date) is zero, so the person had to survive until
+  enrolment. The type 2 diabetes records use the concept set of the cohort query (`rank1_ids` in
+  `<outcome>/population/cohort.py`, read from the source text) on CDR version 8; the eligibility criterion does not
+  require the first record to precede the index date.
 
 ## Disclosure
 
@@ -126,6 +152,8 @@ All of Us Data and Statistics Dissemination Policy:
   entirely, as the four groups add up to 100%.
 - The implied coverage writes ratios and percentages only, no counts.
 - The predictor benchmark writes R2 values and fitting times only.
+- The calendar-year sensitivity writes estimates, SMDs and shares only, no counts.
+- The enrolment timing writes shares only; a share resting on 1 to 20 initiators, or whose complement does, is withheld.
 - The TARGET tables follow the rules above: a count of 1 to 20 is written as `<=20`, and the other reasons of the same
   arm are coarsened to `~`.
 - The summary data contain estimates, shares and numbers of design columns only; person and event counts are removed,

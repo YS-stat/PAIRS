@@ -5,7 +5,7 @@
 
 Per comparison and arm, five person folds: the model is trained on the labelled rows of the other folds and predicts
 the held-out labelled rows (out of fold); pool rows of the arm get the mean prediction of the five fold models.
-Targets are clipped to the 0.25 / 99.75 % quantiles of the training rows.
+Predictions are clipped to the 0.25 / 99.75 % quantiles of the training targets.
   lightgbm: the number of trees is chosen by an inner person-grouped 5-fold CV (early stopping), then refitted.
   tabicl:   TabICL regressor (8 estimators) on the target standardized with the training rows' mean and SD.
 Outputs: WORK_DIR/predictions_<model>_<comparison>.npz, results/predictor_r2_<model>.csv.

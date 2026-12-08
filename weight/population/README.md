@@ -140,5 +140,7 @@ All of them stay on the workbench.
   seeds in `config.py`. Predictor package versions are saved with the results.
 - Rows are sorted by episode before any model is fitted, and same-day measurements are summarized per day, so the
   post-index summaries do not depend on the order in which BigQuery returns rows.
-- TabICL runs on a GPU, whose arithmetic is not bit-for-bit repeatable; the PP results can differ in the last digits
-  between runs.
+- TabICL runs on a GPU, whose arithmetic is not guaranteed to be bit-for-bit repeatable. A rerun from empty work
+  directories on the same machine (2026-10-22) reproduced every result file of this folder and of
+  `weight/subgroup_and_individual` exactly (24 of 24 files), including the PP files that depend on the TabICL
+  predictions.
